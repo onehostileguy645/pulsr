@@ -49,6 +49,7 @@ from pulsr.rules_config import load_rules
 log = logging.getLogger(__name__)
 
 AUTHOR = "lavitahor"
+DONATE_URL = "https://boosty.to/grazox/donate"
 UPDATE_TICK_MS = 5 * 60_000  # как часто окно спрашивает себя «не пора ли проверить сайт?»
 UPDATE_SLACK_S = 90  # проверить чуть раньше срока, чтобы не пропустить тик на секунды
 OPEN_CHECK_AGE = 5 * 60  # человек открыл окно, а проверка была дольше 5 мин назад — сейчас
@@ -1554,6 +1555,9 @@ class App:
             getattr(self, "_check_note", "") or t("app.settings.check_hint"),
             self.check_now_btn,
         )
+        self.tip_btn = Button(about, p, f, self.s, t("app.settings.tip_button"),
+                              lambda: webbrowser.open(DONATE_URL), bg=p.surface)  # fmt: skip
+        about.add(t("app.settings.tip"), t("app.settings.tip_hint"), self.tip_btn)
         about.pack(fill="x", pady=(0, px(16)))
 
     def _pc_rows(self) -> list[tuple[str, str]]:

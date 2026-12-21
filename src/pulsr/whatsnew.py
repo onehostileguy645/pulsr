@@ -4,6 +4,35 @@
 from __future__ import annotations
 
 CHANGES: dict[str, dict[str, list[str]]] = {
+    "3.1.1": {
+        "uk": [
+            "У «Налаштуваннях» → «Про програму» з’явилася кнопка «Пригостити кавою»: якщо Pulsr допомагає, можна залишити автору чайові на Boosty.",
+        ],
+        "ru": [
+            "В «Настройках» → «О программе» появилась кнопка «Угостить кофе»: если Pulsr помогает, можно оставить автору чаевые на Boosty.",
+        ],
+        "en": [
+            "«Settings» → «About» now has a «Buy a coffee» button: if Pulsr helps you, you can leave the author a tip on Boosty.",
+        ],
+        "uz": [
+            "«Sozlamalar» → «Dastur haqida» bo‘limida «Qahva olib berish» tugmasi paydo bo‘ldi: Pulsr foydali bo‘lsa, Boosty’da muallifga choy puli qoldirishingiz mumkin.",
+        ],
+        "es": [
+            "En «Ajustes» → «Acerca de» hay un botón «Invitar a un café»: si Pulsr te ayuda, puedes dejar una propina al autor en Boosty.",
+        ],
+        "zh": [
+            "“设置”→“关于”中新增“请喝咖啡”按钮：如果 Pulsr 对你有帮助，可以在 Boosty 上打赏作者。",
+        ],
+        "ko": [
+            "‘설정’ → ‘정보’에 ‘커피 사 주기’ 버튼이 생겼습니다: Pulsr가 도움이 되었다면 Boosty에서 개발자에게 팁을 남길 수 있습니다.",
+        ],
+        "ja": [
+            "「設定」→「情報」に「コーヒーをおごる」ボタンが加わりました：Pulsr が役に立ったら、Boosty で作者にチップを送れます。",
+        ],
+        "hi": [
+            "«सेटिंग्स» → «जानकारी» में नया «कॉफ़ी पिलाएँ» बटन है: अगर Pulsr आपकी मदद करता है, तो आप Boosty पर लेखक को टिप दे सकते हैं।",
+        ],
+    },
     "3.1.0": {
         "uk": [
             "На картці «Процесор» тепер видно його модель, а в «Налаштуваннях» — нова картка «Цей комп’ютер»: процесор, відеокарта, пам’ять і Windows, з кнопкою «Скопіювати».",

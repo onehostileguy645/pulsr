@@ -1,17 +1,32 @@
+<div align="center">
+
 # Pulsr
 
-**English** · [Русский](README.ru.md)
+**PC health in plain words.**
 
-*Until version 3.0 the app was called pcdoctor. Installed copies move to the new name by themselves, keeping history and settings.*
+[![Version](https://img.shields.io/badge/version-3.1.1-2ea44f)](https://pulsr-delta.vercel.app)
+[![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](https://pulsr-delta.vercel.app)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](https://www.python.org)
+[![9 languages](https://img.shields.io/badge/languages-9-8A2BE2)](#what-it-does)
+[![Boosty](https://img.shields.io/badge/Boosty-tip%20jar-F15F2C)](https://boosty.to/grazox/donate)
+
+**[⬇ Download](https://pulsr-delta.vercel.app)** · [Features](#what-it-does) · [Install](#install) · [Support](#support-the-project) · [Русский](README.ru.md)
+
+</div>
 
 ![Pulsr: problem found](docs/screenshots/app-problem.png)
 
 **Pulsr** is a small Windows app that watches the health of a PC and explains it in plain
-words. It is built for people who do not know computers: one big status (all good / needs
-attention / problem), live readings, what was found and what to check first. It only
-**reads**: it never changes settings, cleans, deletes or "optimizes" anything.
+words. It is built for people who do not know computers.
 
-Download page: **https://pulsr-delta.vercel.app**
+- 🟢 **One big status:** all good, needs attention or problem, and what to check first.
+- 🔍 **Read only.** It never changes settings, cleans, deletes or "optimizes" anything.
+- 🔒 **Sends nothing:** no telemetry, no accounts. No admin rights needed.
+- 🌍 **Nine languages**, an explanation for every term, dark theme, larger text.
+- 🔄 **Install once**; new versions arrive by themselves.
+
+> Until version 3.0 the app was called pcdoctor. Installed copies move to the new name by
+> themselves, keeping history and settings.
 
 ## What it does
 
@@ -72,6 +87,7 @@ Everything lives on the *Settings* tab, in four cards:
 | | Weekly summary | Once a week a short message next to the clock |
 | This computer | Processor, graphics card, memory, Windows | Model names in plain view; *Copy* puts them on the clipboard |
 | About | Version · author | *Check now* — look for an update right away |
+| | Leave a tip | Opens the Boosty page to buy the author a coffee |
 
 Settings are stored only on this computer, in `%LOCALAPPDATA%\Pulsr\settings.json`.
 
@@ -116,18 +132,27 @@ the window, so nothing else is downloaded and Smart App Control does not block i
 shortcuts and background watching. Your history is kept unless you tick the box to delete it
 too.
 
+## Support the project
+
+Pulsr is free: no ads, no subscriptions, no paid features. If it helped you, you can leave
+the author a tip for a coffee or tea:
+
+<p align="center"><a href="https://boosty.to/grazox/donate"><b>☕ Leave a tip on Boosty</b></a></p>
+
+The same button is in the app: *Settings* → *About* → *Buy a coffee*. Thank you! 💛
+
 ## For developers
 
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -e ".[dev]"
-.venv\Scripts\pythonw.exe -m Pulsr
+.venv\Scripts\pythonw.exe -m pulsr
 ```
 
 - Checks: `.venv\Scripts\python.exe -m pytest` and `.venv\Scripts\ruff.exe check .`
 - Build the zip: `.venv\Scripts\python.exe tools\build.py portable` (→ `dist\pulsr.zip`).
 - Icon: `tools\make_icon.py`.
-- Translations: `src\Pulsr\web\i18n\<code>.json`. Russian (`ru.json`) is the reference: every
+- Translations: `src\pulsr\web\i18n\<code>.json`. Russian (`ru.json`) is the reference: every
   other file must have the same keys and the same `{placeholders}`, which the tests check. A
   new language also needs its code in `i18n.LANGS`, a name in `i18n.NAMES` and a line in
   `report.LANGUAGE_LINE`.
@@ -135,8 +160,8 @@ py -3.12 -m venv .venv
 **Releasing a new version** (site: https://pulsr-delta.vercel.app, Vercel project
 `pcdoctor`):
 
-1. Raise `__version__` in `src\Pulsr\__init__.py`.
-2. Add the changes to `src\Pulsr\whatsnew.py` (shown in a window after the update and on
+1. Raise `__version__` in `src\pulsr\__init__.py`.
+2. Add the changes to `src\pulsr\whatsnew.py` (shown in a window after the update and on
    the site).
 3. Run `.venv\Scripts\python.exe tools\build.py site` (fresh `pulsr.zip`, `pulsr-setup.exe`
    and `pulsr.json` with SHA-256 in `site\`).
@@ -167,7 +192,7 @@ to the clock. It is listed in Task Manager → Startup apps and can be switched 
 Turning it off deletes the shortcut. Versions before 2.6 used a Task Scheduler task; it is
 moved to the shortcut automatically.
 
-For a reproducible demo use synthetic data: `pythonw -m Pulsr app --db demo.db` (the
+For a reproducible demo use synthetic data: `pythonw -m pulsr app --db demo.db` (the
 hidden `--db` flag reads a separate history file and does not start background watching).
 
 ## What Pulsr reads
@@ -283,7 +308,8 @@ start and once an hour, Windows event and disk checks run in a separate PowerShe
   Sleep and hibernation show up as gaps in the charts.
 - Windows 10/11 x64 with Windows PowerShell 5.1 only.
 
-## Demo video script (about 90 seconds)
+<details>
+<summary><b>Demo video script (about 90 seconds)</b></summary>
 
 1. **(0–10 s)** Desktop. "My PC is slow and hot. Let's ask Pulsr." Double-click the
    Pulsr icon on the desktop. The app window opens in a second.
@@ -299,3 +325,5 @@ start and once an hour, Windows event and disk checks run in a separate PowerShe
 6. **(75–90 s)** "Pulsr only reads. It changes nothing and sends nothing." Open *Settings*,
    switch the language and the dark theme. Press X: Pulsr hides next to the clock and keeps
    watching. Show *Settings → Apps → Pulsr*: removable like any app.
+
+</details>

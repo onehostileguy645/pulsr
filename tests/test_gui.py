@@ -1028,8 +1028,13 @@ def test_settings_page_holds_all_options(root, tmp_path, monkeypatch):
     assert [len(c.rows) for c in (app.lang_switch.master, app.background_card, app.about_card)] == [
         3,
         3,
-        1,
+        2,
     ]
+    # «Оставить чаевые»: кнопка открывает только страницу доната
+    opened: list = []
+    monkeypatch.setattr(window.webbrowser, "open", opened.append)
+    app.tip_btn.command()
+    assert opened == ["https://boosty.to/grazox/donate"]
     # «Наблюдение в фоне»: переключатель показывает то, что узнали о системе
     app._background_known(True)
     assert app.background_switch.value is True
