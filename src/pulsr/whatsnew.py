@@ -4,6 +4,62 @@
 from __future__ import annotations
 
 CHANGES: dict[str, dict[str, list[str]]] = {
+    "3.1.2": {
+        "uk": [
+            "«Комп’ютер вимикався сам» тепер рахується чесно: запуски програми, сон і звичайне вимкнення більше не додають зайвих «разів».",
+            "Pulsr помічає, якщо комп’ютер вимкнувся через перегрів, і підказує, що зробити.",
+            "У «Журналі» — місцевий час, і це момент, коли комп’ютер вимкнувся, а не коли його знову ввімкнули.",
+            "Вікно на весь екран більше не завмирає, пам’ятає свій розмір і не відкривається само під час увімкнення комп’ютера.",
+        ],
+        "ru": [
+            "«Компьютер выключался сам» теперь считается честно: запуски программы, сон и обычное выключение больше не добавляют лишних «раз».",
+            "Pulsr замечает, если компьютер выключился из-за перегрева, и подсказывает, что сделать.",
+            "В «Журнале» — местное время, и это момент, когда компьютер выключился, а не когда его снова включили.",
+            "Окно на весь экран больше не замирает, помнит свой размер и не открывается само при включении компьютера.",
+        ],
+        "en": [
+            "«The computer turned off by itself» is now counted fairly: starting Pulsr, sleep and normal shutdowns no longer add extra times.",
+            "Pulsr notices when the computer shut down because of overheating and tells you what to do.",
+            "«Log» shows your local time, and it is the moment the computer turned off, not when it was started again.",
+            "A maximized window no longer freezes, remembers its size and does not open by itself when the computer starts.",
+        ],
+        "uz": [
+            "«Kompyuter o‘zi o‘chib qoldi» endi to‘g‘ri hisoblanadi: dasturni ishga tushirish, uyqu va oddiy o‘chirish ortiqcha «marta» qo‘shmaydi.",
+            "Pulsr kompyuter qizib ketgani tufayli o‘chganini sezadi va nima qilish kerakligini aytadi.",
+            "«Jurnal»da mahalliy vaqt ko‘rsatiladi va bu kompyuter o‘chgan payt, qayta yoqilgan payt emas.",
+            "Butun ekranga ochilgan oyna endi qotib qolmaydi, o‘lchamini eslab qoladi va kompyuter yonganda o‘zi ochilmaydi.",
+        ],
+        "es": [
+            "«El ordenador se apagó solo» ahora se cuenta bien: abrir Pulsr, la suspensión y los apagados normales ya no suman veces de más.",
+            "Pulsr detecta si el ordenador se apagó por sobrecalentamiento y te dice qué hacer.",
+            "«Registro» muestra la hora local, y es el momento en que se apagó el ordenador, no cuando se volvió a encender.",
+            "La ventana maximizada ya no se queda congelada, recuerda su tamaño y no se abre sola al encender el ordenador.",
+        ],
+        "zh": [
+            "“电脑自己关机了”现在统计准确：打开 Pulsr、睡眠和正常关机不再多算次数。",
+            "电脑因过热而关机时，Pulsr 会发现并告诉你该怎么做。",
+            "“日志”显示本地时间，而且是电脑关机的时刻，不是再次开机的时刻。",
+            "最大化的窗口不再卡住，会记住大小，开机时也不会自己弹出。",
+        ],
+        "ko": [
+            "‘컴퓨터가 저절로 꺼졌습니다’를 이제 정확하게 셉니다: Pulsr 실행, 절전, 일반 종료는 횟수에 더해지지 않습니다.",
+            "컴퓨터가 과열 때문에 꺼지면 Pulsr가 알아차리고 무엇을 해야 하는지 알려 줍니다.",
+            "‘로그’에는 현지 시간이 표시되며, 다시 켠 시각이 아니라 컴퓨터가 꺼진 시각입니다.",
+            "최대화한 창이 더 이상 멈추지 않고, 크기를 기억하며, 컴퓨터를 켤 때 저절로 열리지 않습니다.",
+        ],
+        "ja": [
+            "「パソコンがひとりでに電源オフになりました」の回数が正しくなりました：Pulsr の起動、スリープ、ふつうのシャットダウンは数えません。",
+            "過熱で電源が切れたとき、Pulsr が気づいて、どうすればよいかを教えます。",
+            "「ログ」は現地時間で、もう一度電源を入れた時刻ではなく、電源が切れた時刻を表示します。",
+            "最大化したウィンドウが固まらなくなり、大きさを覚え、パソコンの起動時に勝手に開かなくなりました。",
+        ],
+        "hi": [
+            "«कंप्यूटर अपने आप बंद हो गया» अब सही गिना जाता है: Pulsr खोलना, स्लीप और सामान्य शट डाउन अब गिनती नहीं बढ़ाते।",
+            "अगर कंप्यूटर ज़्यादा गर्मी के कारण बंद हुआ, तो Pulsr यह पहचान लेता है और बताता है कि क्या करना है।",
+            "«लॉग» में स्थानीय समय दिखता है, और यह वह समय है जब कंप्यूटर बंद हुआ, न कि जब उसे दोबारा चालू किया गया।",
+            "पूरी स्क्रीन वाली विंडो अब नहीं अटकती, अपना आकार याद रखती है और कंप्यूटर चालू होने पर अपने आप नहीं खुलती।",
+        ],
+    },
     "3.1.1": {
         "uk": [
             "У «Налаштуваннях» → «Про програму» з’явилася кнопка «Пригостити кавою»: якщо Pulsr допомагає, можна залишити автору чайові на Boosty.",
@@ -300,6 +356,20 @@ CHANGES: dict[str, dict[str, list[str]]] = {
 }
 
 
+CARD_LIMIT = 300  # больше знаков карточка обновления не показывает (update.parse)
+
+
 def items(version: str, lang: str) -> list[str]:
     entry = CHANGES.get(version) or {}
     return entry.get(lang) or entry.get("en") or []
+
+
+def summary(version: str, lang: str) -> str:
+    """Главное — для карточки «Вышла новая версия»: целые пункты, сколько поместится, чтобы
+    текст не обрывался на полуслове. Полный список — в окошке «Что нового»."""
+    text = ""
+    for line in items(version, lang):
+        if text and len(text) + 1 + len(line) > CARD_LIMIT:
+            break
+        text = f"{text} {line}".strip()
+    return text

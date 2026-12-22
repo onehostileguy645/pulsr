@@ -215,35 +215,15 @@ def local_findings(h: History, rules: RulesConfig, now: float, lang: str) -> lis
     """Посчитать находки здесь же, на нужном языке, из истории и сохранённого состояния.
     Нужно, когда фоновое наблюдение записало их на другом языке (человек сменил язык)."""
     from dataclasses import asdict
-    from datetime import datetime
 
-    from pulsr.events import EventGroup, EventsReport
+    from pulsr.events_text import from_json_dict
     from pulsr.findings import Context, evaluate
     from pulsr.sources.base import DiskHealth
 
     ctx_state = (h.get_state("context") or (0, {}))[1]
     health = (h.get_state("disk_health") or (0, None))[1]
-    events = None
     ev = (h.get_state("events") or (0, None))[1]
-    if ev:
-        events = EventsReport(
-            days=ev.get("days", 7),
-            since=datetime.fromisoformat(ev["since"]),
-            groups=[
-                EventGroup(
-                    g["category"],
-                    g["subject"],
-                    g["count"],
-                    datetime.fromisoformat(g["first"]),
-                    datetime.fromisoformat(g["last"]),
-                    g.get("sources", []),
-                    g.get("example", ""),
-                )  # fmt: skip
-                for g in ev.get("groups", [])
-            ],
-            dumps={},
-            error=ev.get("error"),
-        )
+    events = from_json_dict(ev) if ev else None
     try:
         uptime = (now - psutil.boot_time()) / 86400
     except (psutil.Error, OSError):

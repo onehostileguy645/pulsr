@@ -116,27 +116,42 @@ def summarize(h, now: float, gpu_names: dict[str, str] | None = None) -> list[Pe
                 hours,
                 cpu[3] if cpu else 0,
                 rows,
-                h.count_below(m.PASSIVE_LIMIT, since, 100),
+                h.minutes_below(m.PASSIVE_LIMIT, since, 100),
             )
         )
     return periods
 
 
 def past_findings(h, now: float, current: list[Finding]) -> list[PastFinding]:
+    """Что было за неделю и прошло.
+
+    Считаем случаи, а не записи: пока находка не прошла, новая запись о ней (сменился цвет,
+    программу запустили заново) — всё тот же случай. Событий Windows здесь нет: сколько
+    их было и когда, точно знает журнал — он показан рядом, в разделе событий."""
     active = {f.rule_id for f in current}
+    since = now - 7 * 86400
     found: dict[str, PastFinding] = {}
-    for ts, rule_id, severity, title, _evidence in h.findings_since(now - 7 * 86400):
-        if severity not in (YELLOW, RED) or rule_id in active:
+    going: set[str] = set()  # случаи, про которые ещё не записано «прошло»
+    for ts, rule_id, severity, title, _evidence in h.findings_since(since):
+        if rule_id in active or rule_id.startswith("events:"):
             continue
         when = datetime.fromtimestamp(ts)
         p = found.get(rule_id)
-        if p is None:
-            found[rule_id] = PastFinding(rule_id, title, severity, when, when, 1)
-        else:
-            p.times += 1
+        if severity in (YELLOW, RED):
+            if p is None:
+                p = found[rule_id] = PastFinding(rule_id, title, severity, when, when, 0)
+            p.times += rule_id not in going
             p.last = when
-            if severity == RED:
-                p.worst = RED
+            p.worst = RED if RED in (severity, p.worst) else YELLOW
+            going.add(rule_id)
+        elif rule_id in going:
+            p.last = when
+            going.remove(rule_id)
+        elif p is None and (start := h.finding_before(rule_id, since)):  # началось раньше недели
+            begin, worst, title = start
+            if worst in (YELLOW, RED):
+                first = datetime.fromtimestamp(begin)
+                found[rule_id] = PastFinding(rule_id, title, worst, first, when, 1)
     return sorted(found.values(), key=lambda p: (p.worst != RED, -p.last.timestamp()))
 
 
@@ -151,6 +166,10 @@ class OverlayHistory:
         if metric in self.now_values:
             values = [*values, self.now_values[metric]]
         return values
+
+    def minutes_below(self, metric: str, since_ts: float, threshold: float) -> int:
+        minutes = self.h.minutes_below(metric, since_ts, threshold)
+        return minutes + (self.now_values.get(metric, threshold) < threshold)  # и сейчас
 
     def latest(self, metric: str) -> float | None:
         if metric in self.now_values:

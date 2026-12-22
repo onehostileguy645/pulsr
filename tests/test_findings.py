@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
 from pulsr import metrics as m
-from pulsr.events import BSOD, UNEXPECTED, EventGroup, EventsReport
+from pulsr.events import BSOD, SHUTDOWN_SUBJECTS, UNEXPECTED, EventGroup, EventsReport
 from pulsr.findings import RED, YELLOW, Context, evaluate
 from pulsr.history import History
 from pulsr.rules_config import load_rules
@@ -201,9 +202,35 @@ def test_events(history, rules):
     assert "0x9F" in found["events:bsod"].evidence
 
 
-def test_unexpected_shutdown_explains_why(history, rules):
-    from pulsr.events import SHUTDOWN_SUBJECTS
+def test_one_blue_screen_is_one_finding(history, rules):
+    # Событие 41 после синего экрана — и «синий экран», и «выключился»: это один случай
+    groups = [
+        group(BSOD, "синий экран, код ошибки 0x9F", 1),
+        group(UNEXPECTED, SHUTDOWN_SUBJECTS["bluescreen"], 1),
+    ]
+    report = EventsReport(7, datetime(2026, 12, 1, tzinfo=UTC), groups, {})
+    found = run_rules(history, rules, events=report)
+    assert set(found) == {"events:bsod"}
+    # …а выключение по другой причине остаётся, и синий экран в него не подмешан
+    groups.append(group(UNEXPECTED, SHUTDOWN_SUBJECTS["power_loss"], 1))
+    found = run_rules(history, rules, events=report)
+    assert set(found) == {"events:bsod", "events:unexpected"}
+    assert found["events:unexpected"].severity == YELLOW
+    assert "1 раз " in found["events:unexpected"].explanation
+    assert "синего экрана" not in found["events:unexpected"].explanation
 
+
+@pytest.mark.parametrize("form", ["laptop", "desktop", None])
+def test_overheat_shutdown_explains_cooling(history, rules, form):
+    groups = [group(UNEXPECTED, SHUTDOWN_SUBJECTS["overheat"], 1)]
+    report = EventsReport(7, datetime(2026, 12, 1, tzinfo=UTC), groups, {})
+    f = run_rules(history, rules, events=report, form=form)["events:unexpected"]
+    assert "выключился из-за перегрева — 1 раз" in f.explanation
+    assert "жарко" in f.explanation and "пыль" in f.explanation
+    assert f.check_first and not any("розетк" in s for s in f.check_first)
+
+
+def test_unexpected_shutdown_explains_why(history, rules):
     report = EventsReport(
         7,
         datetime(2026, 12, 1, tzinfo=UTC),
@@ -289,6 +316,159 @@ def test_runner_reports_new_and_resolved_findings(history, rules):
     assert [row[0] for row in log] == ["red", "yellow", "ok"]
 
 
+def make_runner(history, rules, sampler=None) -> Runner:
+    """Новый запуск программы: история та же, источники на PowerShell отключены."""
+    r = Runner(interval=60, history=history, rules=rules, sampler=sampler or FakeSampler(),
+               out=lambda text: None)  # fmt: skip
+    r.next_disk = r.next_events = r.next_maintain = r.next_battery = float("inf")
+    return r
+
+
+def work(r: Runner, start: int, minutes: int) -> None:
+    for i in range(minutes):
+        r.step(now=start + 60 * i)
+
+
+def log_of(history, rule_id) -> list[tuple[int, str]]:
+    return [(ts, sev) for ts, rule, sev, *_ in history.findings_since(0) if rule == rule_id]
+
+
+def journal(*groups, error=None) -> EventsReport:
+    since = datetime.fromtimestamp(NOW, UTC) - timedelta(days=7)
+    return EventsReport(7, since, list(groups), {}, error)
+
+
+def crash(hours_ago=1) -> EventGroup:
+    t = datetime.fromtimestamp(NOW, UTC) - timedelta(hours=hours_ago)
+    return EventGroup(UNEXPECTED, SHUTDOWN_SUBJECTS["power_loss"], 1, t, t, [], "")
+
+
+def test_launching_again_is_not_a_new_case(history, rules, monkeypatch):
+    """Выключение было одно, а программу открывали трижды — раньше выходило «3 раза»."""
+    monkeypatch.setattr("pulsr.events.collect_events", lambda days: journal(crash()))
+    for launch in range(3):
+        r = make_runner(history, rules)
+        r.next_events = 0
+        work(r, NOW + 3600 * launch, 5 if launch != 1 else 1)  # второй раз — на минутку
+    assert log_of(history, "events:unexpected") == [(NOW, "yellow")]
+    assert [s for _, s in log_of(history, "cpu_temp_idle")] == ["red"]
+
+
+def test_sleep_is_not_a_new_case(history, rules):
+    # Компьютер спал всю ночь: замеров за последние минуты нет, но проблема не проходила
+    r = make_runner(history, rules)
+    for night in range(3):
+        work(r, NOW + 36_000 * night, 10)
+    assert [s for _, s in log_of(history, "cpu_temp_idle")] == ["red"]
+
+
+def test_problem_gone_while_program_was_closed(history, rules):
+    work(make_runner(history, rules), NOW, 10)
+    cool = FakeSampler()
+    cool.temp = 40.0
+    r = make_runner(history, rules, cool)
+    work(r, NOW + 86_400, 15)
+    assert [s for _, s in log_of(history, "cpu_temp_idle")] == ["red"]  # ещё рано судить
+    work(r, NOW + 86_400 + 15 * 60, 2)
+    # Прошла — и время то, когда её видели в последний раз, а не сегодняшнее
+    assert log_of(history, "cpu_temp_idle")[1:] == [(NOW + 9 * 60, "ok")]
+
+
+def test_unread_journal_is_not_good_news(history, rules, monkeypatch):
+    """Журнал иногда не читается (компьютер занят). Это не значит, что событий не было."""
+    answers = [journal(crash()), *[journal(error="журнал не прочитался")] * 2, journal()]
+    clock, read_at = [0], []
+
+    def collect(days):
+        read_at.append(clock[0])
+        return answers[min(len(read_at), len(answers)) - 1]
+
+    monkeypatch.setattr("pulsr.events.collect_events", collect)
+    r = make_runner(history, rules)
+    r.next_events = 0
+    for minute in range(80):
+        clock[0] = minute
+        found = {f.rule_id for f in r.step(now=NOW + 60 * minute)}
+        assert ("events:unexpected" in found) == (minute < 75)
+        assert history.get_state("events")[1]["error"] is None
+    # раз в час, а после неудачи — через 5 и ещё через 10 минут
+    assert read_at == [0, 60, 65, 75]
+    assert log_of(history, "events:unexpected") == [(NOW, "yellow"), (NOW + 60 * 74, "ok")]
+
+
+def test_unread_journal_right_after_start(history, rules, monkeypatch):
+    broken = journal(error="журнал не прочитался")
+    monkeypatch.setattr("pulsr.events.collect_events", lambda days: broken)
+    r = make_runner(history, rules)
+    r.next_events = 0
+    r.step(now=NOW)
+    assert history.get_state("events")[1]["error"]  # совсем ничего не знаем — так и говорим
+
+    monkeypatch.setattr("pulsr.events.collect_events", lambda days: journal(crash()))
+    r = make_runner(history, rules)
+    r.next_events = 0
+    r.step(now=NOW + 600)
+    monkeypatch.setattr("pulsr.events.collect_events", lambda days: broken)
+    r = make_runner(history, rules)  # новый запуск: помним, что узнали в прошлый раз
+    r.next_events = 0
+    assert "events:unexpected" in {f.rule_id for f in r.step(now=NOW + 1200)}
+
+
+def test_journal_unread_for_days_is_said_honestly(history, rules, monkeypatch):
+    """Журнал не читается больше суток: писать «сбоев не было» нельзя."""
+    clock = [NOW]
+
+    def collect(days):
+        since = datetime.fromtimestamp(clock[0], UTC) - timedelta(days=days)
+        if clock[0] == NOW:
+            return EventsReport(days, since, [crash()], {})
+        return EventsReport(days, since, [], {}, "журнал не прочитался")
+
+    monkeypatch.setattr("pulsr.events.collect_events", collect)
+    r = make_runner(history, rules)
+    r.next_events = 0
+    errors = {}
+    for hours in range(0, 9 * 24, 2):
+        clock[0] = NOW + 3600 * hours
+        r.step(now=clock[0])
+        errors[hours] = history.get_state("events")[1]["error"]
+    assert errors[2] is None and errors[22] is None
+    assert errors[26] and errors[214]
+    # и «прошло» тоже не записано: никто этого не видел
+    assert log_of(history, "events:unexpected") == [(NOW, "yellow")]
+
+
+def test_failed_read_is_retried_soon_but_not_forever(history, rules):
+    r = make_runner(history, rules)
+    waits = [r._retry_in("events", 3600) / 60 for _ in range(30)]
+    assert waits[:6] == [5, 10, 20, 40, 60, 60] and waits[-1] == 60
+
+
+def test_loop_does_not_catch_up_after_sleep(history, rules, monkeypatch):
+    """Компьютер спал 8 часов — раньше программа делала 480 замеров подряд."""
+    clock = [0.0]
+    steps: list[float] = []
+    r = make_runner(history, rules)
+
+    def wait(timeout):
+        clock[0] += timeout + (8 * 3600 if len(steps) == 3 else 0)  # после третьего замера — сон
+        return False
+
+    monkeypatch.setattr("pulsr.runner.time", SimpleNamespace(monotonic=lambda: clock[0]))
+    r._wake = SimpleNamespace(wait=wait, clear=lambda: None)
+    r.step = lambda: steps.append(clock[0])
+    r.loop(max_ticks=6)
+    pauses = [b - a for a, b in zip(steps, steps[1:], strict=False)]
+    assert pauses == [60, 60, 8 * 3600 + 60, 60, 60]
+
+
+def test_burst_of_samples_is_not_minutes_of_throttling(history, rules):
+    for second in range(20):  # 20 замеров за 20 секунд — это одна минута, а не двадцать
+        history.add(NOW - 60 + second, {m.PASSIVE_LIMIT: 50})
+    f = run_rules(history, rules)["throttling"]
+    assert f.severity == YELLOW and "1 раз" in f.explanation
+
+
 def test_battery_worn_only_below_threshold():
     from pulsr.findings import Context, evaluate
     from pulsr.rules_config import load_rules
@@ -298,6 +478,9 @@ def test_battery_worn_only_below_threshold():
     class Empty:
         def window(self, metric, since_ts):
             return []
+
+        def minutes_below(self, metric, since_ts, threshold):
+            return 0
 
         def latest(self, metric):
             return None

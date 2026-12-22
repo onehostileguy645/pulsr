@@ -152,7 +152,7 @@
     "categories": {
       "unexpected_shutdown": [
         "Kutilmagan o‘chish va qayta yonishlar",
-        "Kompyuter o‘zi o‘chib qoldi yoki qayta yondi: tok o‘chdi, qotib qoldi yoki ko‘k ekran bo‘ldi."
+        "Kompyuter o‘zi o‘chib qoldi yoki qayta yondi: tok o‘chdi, qotib qoldi, qizib ketdi yoki ko‘k ekran bo‘ldi."
       ],
       "bsod": [
         "Ko‘k ekranlar",
@@ -703,15 +703,15 @@
     },
     "unexpected": {
       "title": "Kompyuter o‘zi o‘chib qoldi",
-      "text": "{period} kompyuter buyruqsiz {times} o‘chdi yoki qayta yondi: tok o‘chdi, qotib qoldi yoki ko‘k ekran bo‘ldi.",
+      "text": "{period} kompyuter buyruqsiz {times} o‘chdi yoki qayta yondi: tok o‘chdi, qotib qoldi yoki qizib ketdi.",
       "evidence": "kutilmagan o‘chishlar: {n}",
       "causes": "Nega, Windows yozuvlariga ko‘ra: {list}.",
       "why": {
-        "power_loss": "Quvvat bir zumda uzildi — Windows hech narsa yozishga ulgurmadi. Odatda rozetka, uzaytirgich yoki kompyuter quvvat bloki aybdor. Kamroq hollarda — kuchli qizib ketish: unda himoya kompyuterni o‘zi o‘chiradi.",
+        "power_loss": "Quvvat bir zumda uzildi — Windows hech narsa yozishga ulgurmadi. Odatda rozetka, uzaytirgich yoki kompyuter quvvat bloki aybdor. Kamroq hollarda — kuchli qizib ketish: unda himoya kompyuterni o‘zi o‘chiradi. Kompyuter ishi yakunlanmasdan rozetkadan uzilgan bo‘lsa ham, Windows xuddi shuni yozadi — bunda hech narsa buzilmagan.",
         "power_button": "Kompyuter shunday qotib qoldiki, hech narsaga javob bermadi va uni quvvat tugmasini uzoq bosib o‘chirishdi. Qotishning ko‘p uchraydigan sabablari — qizib ketish, videokarta drayveri yoki nosoz xotira.",
-        "sleep": "Nosozlik kompyuter uxlayotganda, uyg‘onayotganda yoki gibernatsiyadan chiqayotganda bo‘ldi. Odatda drayver yoki uyqu sozlamasi aybdor, buzilish emas.",
-        "bluescreen": "O‘chishdan oldin ko‘k ekran bo‘lgan: Windows jiddiy xato tufayli to‘xtadi. Batafsil — ko‘k ekranlar haqidagi topilmada.",
-        "hardware": "Qayta yongandan keyin Windows qurilma xatolarini topdi (protsessor yoki xotira). Demak, o‘chishga, ehtimol, nosozlik sabab bo‘lgan."
+        "sleep": "Nosozlik kompyuter uxlayotganda, uyg‘onayotganda yoki gibernatsiyadan chiqayotganda bo‘ldi. Odatda drayver yoki uyqu sozlamasi aybdor, buzilish emas. Uxlab turgan kompyuter rozetkadan uzilsa ham, Windows xuddi shuni yozadi — bunda hammasi joyida.",
+        "hardware": "Qayta yongandan keyin Windows qurilma xatolarini topdi (protsessor yoki xotira). Demak, o‘chishga, ehtimol, nosozlik sabab bo‘lgan.",
+        "overheat": "Ichkarisi shunchalik qizib ketdiki, Windows kompyuter shikastlanmasligi uchun uni o‘zi o‘chirdi yoki chuqur uyquga (gibernatsiyaga) o‘tkazdi. Ko‘p uchraydigan sabablar — chang, to‘silib qolgan havo teshiklari yoki sumkada uxlamay qolgan noutbuk."
       },
       "cause_steps": {
         "power_loss_desktop": "Agar yuklama ostida (o‘yin, video) o‘chsa va rozetka joyida bo‘lsa — ehtimol quvvat bloki kuchi yetmayapti yoki eskirgan: kompyuterni ustaga ko‘rsating",
@@ -832,6 +832,7 @@
     "shutdown_hardware": "o‘chdi, yongandan keyin qurilma xatolari topildi",
     "shutdown_power_button": "qotib qoldi va quvvat tugmasi bilan o‘chirildi",
     "shutdown_sleep": "uyquga ketish yoki uyg‘onish paytida nosozlik",
-    "shutdown_power_loss": "tok to‘satdan o‘chdi"
+    "shutdown_power_loss": "tok to‘satdan o‘chdi",
+    "shutdown_overheat": "qizib ketgani tufayli o‘chdi"
   }
 }

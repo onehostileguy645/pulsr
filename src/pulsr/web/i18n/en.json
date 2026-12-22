@@ -152,7 +152,7 @@
     "categories": {
       "unexpected_shutdown": [
         "Unexpected shutdowns and restarts",
-        "The computer turned off or restarted by itself: power was lost, it froze or there was a blue screen."
+        "The computer turned off or restarted by itself: power was lost, it froze, overheated or there was a blue screen."
       ],
       "bsod": [
         "Blue screens",
@@ -703,15 +703,15 @@
     },
     "unexpected": {
       "title": "The computer turned off by itself",
-      "text": "{period} the computer turned off or restarted {times} without being told to: power was lost, it froze or there was a blue screen.",
+      "text": "{period} the computer turned off or restarted {times} without being told to: power was lost, it froze or it overheated.",
       "evidence": "unexpected shutdowns: {n}",
       "causes": "Why, according to Windows' records: {list}.",
       "why": {
-        "power_loss": "Power was cut instantly — Windows had no time to record anything. Usually the socket, extension lead or the computer's power supply is to blame. Less often it is strong overheating: then a protection circuit cuts the power itself.",
+        "power_loss": "Power was cut instantly — Windows had no time to record anything. Usually the socket, extension lead or the computer's power supply is to blame. Less often it is strong overheating: then a protection circuit cuts the power itself. If the computer was unplugged without shutting it down, Windows records the same thing — then nothing is broken.",
         "power_button": "The computer froze so badly it did not respond, and it was turned off by holding the power button. Common causes of freezes are overheating, the graphics driver or faulty memory.",
-        "sleep": "The failure happened while the computer was going to sleep, waking up or resuming from hibernation. Usually a driver or a sleep setting is to blame, not a broken part.",
-        "bluescreen": "There was a blue screen before the shutdown: Windows stopped because of a serious error. See the finding about blue screens.",
-        "hardware": "After starting again, Windows found hardware errors (processor or memory). So the shutdown was most likely caused by a fault."
+        "sleep": "The failure happened while the computer was going to sleep, waking up or resuming from hibernation. Usually a driver or a sleep setting is to blame, not a broken part. Windows records the same thing if a sleeping computer was unplugged — then everything is fine.",
+        "hardware": "After starting again, Windows found hardware errors (processor or memory). So the shutdown was most likely caused by a fault.",
+        "overheat": "It got so hot inside that Windows itself turned the computer off or put it into deep sleep (hibernation) so that it would not be damaged. Common causes are dust, blocked air vents or a laptop that did not fall asleep in a bag."
       },
       "cause_steps": {
         "power_loss_desktop": "If it switches off under load (a game, video) and the socket is fine, the power supply is probably too weak or worn out: show the computer to a technician",
@@ -832,6 +832,7 @@
     "shutdown_hardware": "shut down; hardware errors found after starting again",
     "shutdown_power_button": "froze and was turned off with the power button",
     "shutdown_sleep": "failed while going to sleep or waking up",
-    "shutdown_power_loss": "power was lost suddenly"
+    "shutdown_power_loss": "power was lost suddenly",
+    "shutdown_overheat": "shut down because of overheating"
   }
 }

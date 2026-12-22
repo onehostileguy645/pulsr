@@ -18,6 +18,7 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
+from datetime import datetime
 from importlib import resources
 from pathlib import Path
 
@@ -300,6 +301,14 @@ class FindingBox(Box):
         return y
 
 
+def event_time(iso: object) -> str:
+    """Время события по часам этого компьютера: в истории оно хранится по Гринвичу (UTC)."""
+    try:
+        return datetime.fromisoformat(str(iso)).astimezone().strftime("%Y-%m-%d %H:%M")
+    except ValueError:
+        return ""
+
+
 class EventBox(Box):
     def __init__(self, master, pal, fonts, scale, texts, cat: dict, expanded: bool, toggle):
         super().__init__(master, pal, fonts, scale)
@@ -335,12 +344,11 @@ class EventBox(Box):
             y = self.text(x, y + px(4), explain, f.body(10), fill=p.muted, width=w - x - pad)
         if self.expanded:
             for g in c["groups"][:12]:
-                when = g["last"][:16].replace("T", " ") if isinstance(g["last"], str) else ""
                 line = self.t(
                     "events.item",
                     subject=self.t.subject(g["subject"]),
                     times=self.t.plural("times", g["count"]),
-                    when=when,
+                    when=event_time(g["last"]),
                 )
                 y = self.text(x, y + px(8), "• " + line, f.body(10), width=w - x - pad)
                 if g.get("example"):
@@ -908,6 +916,9 @@ class App:
         self.background_on: bool | None = None
         self.tray = None
         self._tray_level = "ok"
+        self.hidden = False
+        self._zoomed = False  # окно было развёрнуто на весь экран
+        self._fallback_job: str | None = None  # отсчёт до тихого обновления
 
         root.title(TITLE)
         root.configure(bg=self.pal.bg)
@@ -986,8 +997,23 @@ class App:
         except (TypeError, ValueError):
             zoomed = False
         self.root.geometry(f"{w}x{h}+{x}+{y}")
+        self._zoomed = bool(zoomed)
         if zoomed:
-            self.root.after(50, lambda: self.root.state("zoomed"))
+            self.root.after(50, self._restore_zoom)
+
+    def _restore_zoom(self) -> None:
+        """Развернуть, как в прошлый раз. Спрятанное окно не трогаем: Tk показал бы его."""
+        if not self.hidden:
+            self.root.state("zoomed")
+
+    def _on_screen(self) -> bool:
+        """Окно открыто: обычное или развёрнутое (не свёрнуто и не спрятано в значок)."""
+        return self.root.state() in ("normal", "zoomed")
+
+    def _note_zoom(self) -> None:
+        """Запомнить, развёрнуто ли окно: когда его прячут, Tk об этом забывает."""
+        if self._on_screen():
+            self._zoomed = self.root.state() == "zoomed"
 
     def _remember_window(self) -> None:
         """Запомнить размер, место и открытую вкладку — в следующий раз окно будет таким же."""
@@ -1075,8 +1101,10 @@ class App:
         if self.tray is None:
             self.close()
             return
+        self._note_zoom()
         self.root.withdraw()
         self.hidden = True
+        self._arm_fallback()
         self._visibility(False)
         self._background_notice("hint")
 
@@ -1104,8 +1132,11 @@ class App:
         if self._closing:
             return
         self.hidden = False
-        self.root.deiconify()
-        self.root.state("normal")
+        self._arm_fallback()
+        if self.root.state() == "withdrawn" and self._zoomed:
+            self.root.state("zoomed")
+        else:  # свёрнутое вернётся таким, каким было, — в том числе развёрнутым
+            self.root.deiconify()
         self.root.lift()
         self.root.attributes("-topmost", True)  # Windows не даёт фону красть фокус иначе
         self.root.after(300, lambda: self.root.attributes("-topmost", False))
@@ -1171,8 +1202,8 @@ class App:
 
     def _update_ready(self, info, root) -> None:
         """Новая версия скачана и проверена: справа внизу окна — карточка «Обновить»,
-        а если окно спрятано — уведомление Windows, по которому можно нажать. Никто не
-        ответил за 2 часа, пока окно спрятано, — обновляемся тихо; при выходе — тоже."""
+        а если окно спрятано — уведомление Windows, по которому можно нажать. Окно спрятано
+        уже 2 часа, и никто не ответил, — обновляемся тихо; при выходе — тоже."""
         first = getattr(self, "update_ready", None) is None
         self.update_ready = (info, root)
         self._set_check_note(self.t("app.settings.found", v=info.version))
@@ -1191,9 +1222,19 @@ class App:
                              self.t("app.update.balloon", v=info.version),
                              on_click=lambda: calls.put(("_apply_update", ("app",))))  # fmt: skip
         if first:
-            self.root.after(self.UPDATE_FALLBACK_MS, self._update_fallback)
+            self._arm_fallback()
+
+    def _arm_fallback(self) -> None:
+        """Начать отсчёт до тихого обновления заново — с момента, когда окно спрятали. Пока
+        окно открыто, отсчёта нет: человек решает сам."""
+        if self._fallback_job is not None:
+            self.root.after_cancel(self._fallback_job)
+            self._fallback_job = None
+        if self.hidden and getattr(self, "update_ready", None) is not None:
+            self._fallback_job = self.root.after(self.UPDATE_FALLBACK_MS, self._update_fallback)
 
     def _update_fallback(self) -> None:
+        self._fallback_job = None
         if getattr(self, "update_ready", None) is not None and self.hidden:
             self._apply_update("tray")
 
@@ -1238,7 +1279,7 @@ class App:
 
         if not settings.get("just_updated") or self._closing:
             return
-        if self.hidden or self.root.state() != "normal":
+        if self.hidden or not self._on_screen():
             self._whatsnew_pending = True  # окошко — когда окно откроют
             if self.tray is not None and not getattr(self, "_update_toast", False):
                 self._update_toast = True
@@ -1682,7 +1723,7 @@ class App:
         if shown and getattr(self, "_whatsnew_pending", False):
             self._whatsnew_pending = False
             self.root.after(400, self._greet_update)
-        if shown and self.page == "overview" and self.root.state() == "normal":
+        if shown and self.page == "overview" and self._on_screen():
             self.live.resume()
         else:
             self.live.pause()
@@ -1695,8 +1736,8 @@ class App:
     def _sync_live(self) -> None:
         """Раз в секунду сверяемся с настоящим состоянием окна: события сворачивания
         приходят не всегда (например, при «Свернуть все окна» Win+D)."""
-        shown = self.root.state() == "normal" and bool(self.root.winfo_viewable())
-        self._visibility(shown)
+        self._note_zoom()
+        self._visibility(self._on_screen() and bool(self.root.winfo_viewable()))
 
     def _wheel(self, e) -> None:
         Tooltip.hide()
@@ -1939,8 +1980,13 @@ class App:
             wear = d.get("wear_percent")
             right = word + (f", {self.t('app.health.wear', v=num(wear))}" if wear else "")
             rows.append({"label": _short_disk(d["name"]), "right": right})
-        healthy = all((d.get("health") or "") == "Healthy" for d in state[1])
-        head = words.get("Healthy") if healthy else words.get("Warning")
+        # Заголовок — по худшему из известного: диск, о котором Windows ничего не говорит
+        # (бывает у флешек и внешних дисков), — ещё не предупреждение.
+        found = {d.get("health") for d in state[1]}
+        known = [h for h in ("Unhealthy", "Warning", "Healthy") if h in found]
+        head = words[known[0] if known else "Unknown"]
+        if not known:
+            lvl = "none"
         self.card_health.set(head.capitalize(), rows, "", lvl, self._level_word(lvl))
 
     def _toggle_finding(self, rule_id: str) -> None:

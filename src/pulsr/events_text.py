@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from datetime import datetime
 
-from pulsr.events import BSOD, CATEGORIES, GPU_TDR, EventsReport
+from pulsr.events import BSOD, CATEGORIES, GPU_TDR, EventGroup, EventsReport
 
 
 def times(n: int) -> str:
@@ -58,3 +58,21 @@ def to_json_dict(report: EventsReport) -> dict:
         g["first"] = g["first"].isoformat()
         g["last"] = g["last"].isoformat()
     return data
+
+
+def from_json_dict(data: dict) -> EventsReport:
+    """Отчёт, сохранённый через to_json_dict (без сведений о дампах)."""
+    groups = [
+        EventGroup(
+            g["category"],
+            g["subject"],
+            g["count"],
+            datetime.fromisoformat(g["first"]),
+            datetime.fromisoformat(g["last"]),
+            g.get("sources", []),
+            g.get("example", ""),
+        )
+        for g in data.get("groups", [])
+    ]
+    since = datetime.fromisoformat(data["since"])
+    return EventsReport(data.get("days", 7), since, groups, {}, data.get("error"))

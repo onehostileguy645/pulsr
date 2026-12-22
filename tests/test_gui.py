@@ -839,6 +839,179 @@ def test_background_notice_and_whats_new(root, tmp_path, monkeypatch):
     app.close()
 
 
+class QuietTray:
+    """Значок возле часов, который только запоминает уведомления."""
+
+    def __init__(self):
+        self.notes = []
+
+    def notify(self, title, text, warning=False, on_click=None):
+        self.notes.append(title)
+
+    def set_status(self, *args):
+        pass
+
+    def stop(self):
+        pass
+
+
+def test_maximized_window_is_as_alive_as_a_normal_one(root, tmp_path):
+    """На весь экран показания замирали, а «Что нового» не открывалось."""
+    from pulsr import settings
+    from pulsr.gui import window
+
+    db = tmp_path / "h.db"
+    fill_history(db, time.time())
+    app = window.App(root, db_path=db, live_factory=FakeSampler, observe=False, tray=False)
+    app.tray = QuietTray()
+    root.deiconify()
+    pump(root, 0.2)
+    root.state("zoomed")
+    pump(root, 0.4)
+    assert not app.live.paused
+    settings.put("just_updated", "3.0.0")
+    app._greet_update()
+    pump(root, 0.3)
+    dialogs = [w for w in root.winfo_children() if isinstance(w, window.WhatsNewDialog)]
+    assert dialogs
+    dialogs[0].close()
+
+    # спрятали в значок или свернули — вернётся таким же большим
+    app.hide_to_tray()
+    assert app.live.paused
+    app.show_window()
+    pump(root, 0.3)
+    assert root.state() == "zoomed" and not app.live.paused
+    root.iconify()
+    pump(root, 0.3)
+    app.show_window()
+    pump(root, 0.3)
+    assert root.state() == "zoomed" and not app.live.paused
+    # обычное окно от этого большим не становится
+    root.state("normal")
+    pump(root, 0.3)
+    app.hide_to_tray()
+    app.show_window()
+    pump(root, 0.3)
+    assert root.state() == "normal"
+    assert root.errors == []
+    app.close()
+
+
+def test_start_in_tray_stays_hidden_after_maximized(root, tmp_path, monkeypatch):
+    """В прошлый раз окно было на весь экран, а сегодня Windows запустила программу тихо."""
+    from pulsr import settings
+    from pulsr.gui import window
+
+    settings.put("lang", "ru")
+    settings.put("window", [1000, 700, 60, 50, True])
+    monkeypatch.setattr(window.App, "_start_tray", lambda self: setattr(self, "tray", QuietTray()))
+    app = window.App(root, db_path=tmp_path / "h.db", live_factory=FakeSampler, observe=False,
+                     tray=True, start_hidden=True)  # fmt: skip
+    pump(root, 0.5)
+    assert app.hidden and root.state() == "withdrawn"
+    app.show_window()
+    pump(root, 0.3)
+    assert root.state() == "zoomed"
+    assert root.errors == []
+    app.close()
+
+
+def test_quiet_update_waits_from_the_moment_the_window_is_hidden(root, tmp_path, monkeypatch):
+    from pulsr.gui import window
+    from pulsr.update import UpdateInfo
+
+    monkeypatch.setattr(window.App, "UPDATE_FALLBACK_MS", 400)
+    app = window.App(root, db_path=tmp_path / "h.db", live_factory=FakeSampler, observe=False,
+                     tray=False)  # fmt: skip
+    app.tray = QuietTray()
+    applied: list = []
+    monkeypatch.setattr(app, "_apply_update", applied.append)
+    root.deiconify()
+    pump(root, 0.2)
+    app._update_ready(UpdateInfo("9.2", "https://x.vercel.app/", {}), tmp_path)
+    pump(root, 0.7)
+    assert applied == []  # окно открыто — человек решает сам
+    app.hide_to_tray()
+    pump(root, 0.15)
+    app.show_window()
+    pump(root, 0.6)
+    assert applied == []  # открыли раньше срока — отсчёт сброшен
+    app.hide_to_tray()
+    pump(root, 0.7)
+    assert applied == ["tray"]  # раньше здесь не происходило ничего и никогда
+    assert root.errors == []
+    app.update_ready = None
+    app.close()
+
+
+def test_journal_shows_local_time(root, tmp_path):
+    from datetime import UTC, datetime
+
+    from pulsr.events import SHUTDOWN_SUBJECTS, UNEXPECTED, EventGroup, EventsReport
+    from pulsr.events_text import to_json_dict
+    from pulsr.gui import window
+
+    when = datetime.now(UTC).replace(microsecond=0)
+    group = EventGroup(UNEXPECTED, SHUTDOWN_SUBJECTS["overheat"], 1, when, when, [], "")
+    db = tmp_path / "h.db"
+    fill_history(db, time.time())
+    h = History(db)
+    h.set_state("events", int(time.time()), to_json_dict(EventsReport(7, when, [group], {})))
+    h.close()
+    app = window.App(root, db_path=db, live_factory=FakeSampler, observe=False, tray=False)
+    root.deiconify()
+    app.show_page("journal")
+    pump(root, 0.4)
+
+    def boxes(widget):
+        for child in widget.winfo_children():
+            if isinstance(child, window.EventBox):
+                yield child
+            yield from boxes(child)
+
+    box = next(b for b in boxes(root) if "Неожиданные выключения" in texts_on(b))
+    if "перегрева" not in texts_on(box):  # раскрыть карточку
+        app.expanded_events.add(UNEXPECTED)
+        app._render_journal()
+        pump(root, 0.2)
+        box = next(b for b in boxes(root) if "Неожиданные выключения" in texts_on(b))
+    text = texts_on(box)
+    assert "выключился из-за перегрева" in text
+    assert datetime.fromtimestamp(when.timestamp()).strftime("%Y-%m-%d %H:%M") in text
+    assert window.event_time("мусор") == "" and window.event_time(None) == ""
+    assert root.errors == []
+    app.close()
+
+
+@pytest.mark.parametrize(
+    ("found", "head"),
+    [
+        (["Healthy", "Unknown"], "В порядке"),  # флешка, о которой Windows ничего не знает
+        (["Healthy", "Warning"], "Есть предупреждения"),
+        (["Warning", "Unhealthy", "Healthy"], "Неисправен"),
+        (["Unknown"], "Неизвестно"),
+    ],
+)
+def test_disks_headline_is_the_worst_known(root, tmp_path, found, head):
+    from dataclasses import asdict
+
+    from pulsr.gui import window
+    from pulsr.sources.base import DiskHealth
+
+    db = tmp_path / "h.db"
+    fill_history(db, time.time())
+    h = History(db)
+    disks = [asdict(DiskHealth(f"Диск {i}", "SSD", health)) for i, health in enumerate(found)]
+    h.set_state("disk_health", int(time.time()), disks)
+    h.close()
+    app = window.App(root, db_path=db, live_factory=FakeSampler, observe=False, tray=False)
+    pump(root, 0.4)
+    assert app.card_health.headline == head
+    assert root.errors == []
+    app.close()
+
+
 def test_shortcuts_and_window_memory(root, tmp_path):
     from pulsr import settings
     from pulsr.gui import window

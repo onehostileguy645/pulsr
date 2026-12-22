@@ -152,7 +152,7 @@
     "categories": {
       "unexpected_shutdown": [
         "Apagados y reinicios inesperados",
-        "El ordenador se apagó o se reinició solo: se fue la luz, se colgó o hubo una pantalla azul."
+        "El ordenador se apagó o se reinició solo: se fue la luz, se colgó, se sobrecalentó o hubo una pantalla azul."
       ],
       "bsod": [
         "Pantallas azules",
@@ -703,15 +703,15 @@
     },
     "unexpected": {
       "title": "El ordenador se apagó solo",
-      "text": "{period} el ordenador se apagó o se reinició {times} sin que nadie lo pidiera: se fue la luz, se colgó o hubo una pantalla azul.",
+      "text": "{period} el ordenador se apagó o se reinició {times} sin que nadie lo pidiera: se fue la luz, se colgó o se sobrecalentó.",
       "evidence": "apagados inesperados: {n}",
       "causes": "Por qué, según los registros de Windows: {list}.",
       "why": {
-        "power_loss": "La corriente se cortó de golpe — Windows no tuvo tiempo de anotar nada. Normalmente la culpa es del enchufe, el alargador o la fuente de alimentación del ordenador. Con menos frecuencia es un sobrecalentamiento fuerte: entonces una protección corta la corriente por sí sola.",
+        "power_loss": "La corriente se cortó de golpe — Windows no tuvo tiempo de anotar nada. Normalmente la culpa es del enchufe, el alargador o la fuente de alimentación del ordenador. Con menos frecuencia es un sobrecalentamiento fuerte: entonces una protección corta la corriente por sí sola. Si se desenchufó el ordenador sin apagarlo, Windows anota lo mismo: en ese caso no hay ninguna avería.",
         "power_button": "El ordenador se colgó tanto que no respondía, y lo apagaron manteniendo pulsado el botón de encendido. Causas habituales de los cuelgues: sobrecalentamiento, el controlador de la tarjeta gráfica o una memoria defectuosa.",
-        "sleep": "El fallo ocurrió mientras el ordenador entraba en suspensión, despertaba o salía de la hibernación. Normalmente la culpa es de un controlador o de un ajuste de suspensión, no de una pieza rota.",
-        "bluescreen": "Antes del apagado hubo una pantalla azul: Windows se detuvo por un error grave. Vea el hallazgo sobre las pantallas azules.",
-        "hardware": "Al volver a encenderse, Windows encontró errores de hardware (procesador o memoria). Así que lo más probable es que el apagado se debiera a una avería."
+        "sleep": "El fallo ocurrió mientras el ordenador entraba en suspensión, despertaba o salía de la hibernación. Normalmente la culpa es de un controlador o de un ajuste de suspensión, no de una pieza rota. Windows anota lo mismo si se desenchufa el ordenador mientras está suspendido: en ese caso todo está bien.",
+        "hardware": "Al volver a encenderse, Windows encontró errores de hardware (procesador o memoria). Así que lo más probable es que el apagado se debiera a una avería.",
+        "overheat": "Dentro hizo tanto calor que Windows apagó el ordenador o lo puso en un sueño profundo (hibernación) para que no se dañara. Causas frecuentes: polvo, rejillas de ventilación tapadas o un portátil que no llegó a suspenderse dentro de la bolsa."
       },
       "cause_steps": {
         "power_loss_desktop": "Si se apaga con carga (un juego, un vídeo) y el enchufe está bien, probablemente la fuente de alimentación es demasiado débil o está gastada: lleve el ordenador a un técnico",
@@ -832,6 +832,7 @@
     "shutdown_hardware": "se apagó; al volver a encenderse se encontraron errores de hardware",
     "shutdown_power_button": "se colgó y lo apagaron con el botón de encendido",
     "shutdown_sleep": "falló al entrar en suspensión o al despertar",
-    "shutdown_power_loss": "la corriente se cortó de repente"
+    "shutdown_power_loss": "la corriente se cortó de repente",
+    "shutdown_overheat": "se apagó por sobrecalentamiento"
   }
 }

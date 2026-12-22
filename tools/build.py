@@ -279,9 +279,9 @@ def build_site() -> Path:
     shutil.copy2(build_portable(), site / ZIP_NAME)
     shutil.copy2(build_portable(bridge=True), site / LEGACY_ZIP)
     from pulsr.i18n import LANGS
-    from pulsr.whatsnew import items
+    from pulsr.whatsnew import summary
 
-    notes = {lang: " ".join(items(__version__, lang)) for lang in LANGS}
+    notes = {lang: summary(__version__, lang) for lang in LANGS}
     import hashlib
 
     for manifest, archive in (("pulsr.json", ZIP_NAME), ("version.json", LEGACY_ZIP)):

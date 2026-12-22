@@ -26,11 +26,17 @@ static class Setup
         return lang == "uk" ? uk : lang == "ru" ? ru : en;
     }
 
+    // Язык — как у Windows. Здесь их три, поэтому для всех остальных — английский:
+    // он понятнее, чем украинский, на испанской или корейской Windows.
+    static string PickLang(string ui)
+    {
+        return ui == "uk" || ui == "ru" ? ui : "en";
+    }
+
     [STAThread]
     static int Main()
     {
-        string ui = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-        lang = ui == "ru" ? "ru" : ui == "en" ? "en" : "uk"; // по умолчанию — украинский
+        lang = PickLang(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         try { SetProcessDPIAware(); } catch (Exception) { }

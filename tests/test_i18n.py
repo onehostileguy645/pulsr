@@ -13,7 +13,15 @@ import pytest
 
 from pulsr import i18n
 from pulsr import metrics as m
-from pulsr.events import APP_CRASH, BSOD, DISK, UNEXPECTED, EventGroup, EventsReport
+from pulsr.events import (
+    APP_CRASH,
+    BSOD,
+    DISK,
+    SHUTDOWN_SUBJECTS,
+    UNEXPECTED,
+    EventGroup,
+    EventsReport,
+)
 from pulsr.findings import Context, evaluate, title_for
 from pulsr.history import History
 from pulsr.rules_config import load_rules
@@ -109,6 +117,8 @@ def test_decimal_separator_follows_language():
          "drive controller error (drive 1)"),
         ("компьютер выключился неправильно", "комп’ютер вимкнувся неправильно",
          "the computer shut down incorrectly"),
+        ("выключился из-за перегрева", "вимкнувся через перегрів",
+         "shut down because of overheating"),
         ("что-то новое", "что-то новое", "что-то новое"),  # незнакомое — как есть
     ],
 )  # fmt: skip
@@ -164,6 +174,35 @@ def test_findings_in_other_languages(tmp_path, busy, lang):
     disk = next(f for f in found if f.rule_id == "disk_free:C:")
     want = {"uk": "7,5 ГБ", "es": "7,5 GB", "uz": "7,5 GB"}.get(lang, "7.5 GB")
     assert want in disk.explanation
+
+
+@pytest.mark.parametrize("lang", ["ru", *OTHER])
+def test_every_shutdown_cause_is_explained(lang):
+    """У каждой причины есть перевод и объяснение. У синего экрана — своя находка."""
+    d = _raw(lang)
+    for key in SHUTDOWN_SUBJECTS:
+        assert d["event_subjects"][f"shutdown_{key}"]
+        assert bool(d["rules"]["unexpected"]["why"].get(key)) == (key != "bluescreen")
+
+
+@pytest.mark.parametrize("lang", ["ru", "uk"])
+def test_uptime_sentence_ends_with_a_full_stop(tmp_path, busy, lang):
+    found = evaluate(busy, Context(uptime_days=9, lang=lang), load_rules(tmp_path / "нет"), NOW)
+    text = next(f.explanation for f in found if f.rule_id == "uptime")
+    assert ("9 дней. " if lang == "ru" else "9 днів. ") in text
+
+
+@pytest.mark.parametrize("lang", list(i18n.LANGS))
+def test_update_card_text_is_not_cut(lang):
+    """Старая версия берёт с сайта не больше 300 знаков: целые пункты, а не полслова."""
+    from pulsr import __version__
+    from pulsr.update import parse
+    from pulsr.whatsnew import items, summary
+
+    lines, text = items(__version__, lang), summary(__version__, lang)
+    assert text in [" ".join(lines[:n]) for n in range(1, len(lines) + 1)]
+    doc = json.dumps({"version": "99.0", "notes": {lang: text}}).encode()
+    assert parse(doc, "https://x.vercel.app/pulsr.json").notes[lang] == text
 
 
 def test_title_for_rule_ids():

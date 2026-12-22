@@ -175,9 +175,12 @@ class History:
         ).fetchone()
         return row if row and row[3] else None
 
-    def count_below(self, metric: str, since_ts: float, threshold: float) -> int:
+    def minutes_below(self, metric: str, since_ts: float, threshold: float) -> int:
+        """Сколько разных минут значение было ниже порога. Не число замеров: после перезапуска
+        программы или пробуждения компьютера в одну минуту их может попасть несколько."""
         row = self.conn.execute(
-            "SELECT COUNT(*) FROM samples WHERE metric = ? AND ts >= ? AND value < ?",
+            "SELECT COUNT(DISTINCT ts / 60) FROM samples "
+            "WHERE metric = ? AND ts >= ? AND value < ?",
             (metric, int(since_ts), threshold),
         ).fetchone()
         return row[0]
@@ -186,10 +189,26 @@ class History:
         """(ts, rule_id, severity, title, evidence) по порядку."""
         rows = self.conn.execute(
             "SELECT ts, rule_id, severity, title, evidence FROM findings_log "
-            "WHERE ts >= ? ORDER BY ts",
+            "WHERE ts >= ? ORDER BY ts, rowid",
             (int(since_ts),),
         )
         return list(rows)
+
+    def open_findings(self) -> dict[str, tuple[int, str]]:
+        """Находки, о которых ещё не записано «прошло»: rule_id -> (ts, severity)."""
+        rows = self.conn.execute(
+            "SELECT rule_id, ts, severity FROM findings_log WHERE severity != 'ok' "
+            "AND rowid IN (SELECT MAX(rowid) FROM findings_log GROUP BY rule_id)"
+        )
+        return {rule_id: (ts, severity) for rule_id, ts, severity in rows}
+
+    def finding_before(self, rule_id: str, ts: float) -> tuple[int, str, str] | None:
+        """Последняя запись о находке до момента ts: (ts, severity, title)."""
+        return self.conn.execute(
+            "SELECT ts, severity, title FROM findings_log WHERE rule_id = ? AND ts < ? "
+            "ORDER BY ts DESC, rowid DESC LIMIT 1",
+            (rule_id, int(ts)),
+        ).fetchone()
 
     def hourly(self, metric: str) -> list[tuple[int, float, float, float, int]]:
         rows = self.conn.execute(

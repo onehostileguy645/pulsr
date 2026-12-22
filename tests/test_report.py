@@ -12,16 +12,18 @@ from pulsr.ai import AiUnavailable, DisabledAi, get_client
 from pulsr.cli import report_command
 from pulsr.config import Config, load_config
 from pulsr.events import APP_CRASH, BSOD, DumpInfo, EventGroup, EventsReport
-from pulsr.findings import RED, YELLOW, Finding
+from pulsr.findings import RED, YELLOW, Context, Finding, evaluate
 from pulsr.history import History
 from pulsr.machine_info import DiskModel, MachineInfo, parse_machine
 from pulsr.report import (
     AI_INSTRUCTION,
+    OverlayHistory,
     ReportData,
     past_findings,
     render,
     summarize,
 )
+from pulsr.rules_config import load_rules
 from pulsr.sanitize import PrivateValues, scrub
 from pulsr.snapshot import GpuInfo, Snapshot
 from pulsr.sources.base import DiskSpace, MemoryReading
@@ -282,6 +284,18 @@ def test_summaries_min_avg_max_and_coverage(history):
     assert "(троттлинг): 5" in text
 
 
+def test_findings_see_what_happens_right_now(history):
+    """Истории ещё нет, а компьютер замедляется прямо сейчас — отчёт должен это заметить."""
+    now_values = {m.PASSIVE_LIMIT: 60.0}
+    rules = load_rules()
+    (f,) = evaluate(OverlayHistory(history, now_values, NOW), Context(), rules, NOW)
+    assert (f.rule_id, f.severity) == ("throttling", YELLOW)
+    for i in range(1, 5):
+        history.add(NOW - 60 * i, {m.PASSIVE_LIMIT: 50})
+    (f,) = evaluate(OverlayHistory(history, now_values, NOW), Context(), rules, NOW)
+    assert f.severity == RED  # четыре минуты в истории и ещё сейчас — пять
+
+
 def test_past_findings_from_log(history):
     history.log_finding(NOW - 7200, "cpu_temp_idle", YELLOW, "Тёплый в простое", "")
     history.log_finding(NOW - 3600, "cpu_temp_idle", RED, "Перегрев в простое", "")
@@ -291,7 +305,40 @@ def test_past_findings_from_log(history):
     current = [Finding("disk_free:C:", RED, "Мало места", "", [])]
     past = past_findings(history, NOW, current)
     assert [p.rule_id for p in past] == ["cpu_temp_idle"]  # активная и старая не попали
-    assert past[0].worst == RED and past[0].times == 2
+    # сначала жёлтая, потом красная, потом прошла — это один случай
+    assert past[0].worst == RED and past[0].times == 1
+    assert past[0].first.timestamp() == NOW - 7200 and past[0].last.timestamp() == NOW - 1800
+
+
+def test_past_findings_count_cases_not_records(history):
+    def log(hours_ago, rule_id, severity):
+        history.log_finding(NOW - 3600 * hours_ago, rule_id, severity, "Название", "")
+
+    # Старые версии при каждом запуске писали то же самое ещё раз: три записи — один случай
+    for hours_ago in (30, 20, 10):
+        log(hours_ago, "ram", YELLOW)
+    # Прошло и началось снова — два случая
+    for hours_ago, severity in ((40, RED), (39, "ok"), (12, YELLOW), (11, "ok")):
+        log(hours_ago, "throttling", severity)
+    past = {p.rule_id: p for p in past_findings(history, NOW, [])}
+    assert past["ram"].times == 1 and past["ram"].last.timestamp() == NOW - 36_000
+    assert past["throttling"].times == 2 and past["throttling"].worst == RED
+
+
+def test_past_findings_leave_windows_events_to_the_journal(history):
+    for hours_ago in (3, 2, 1):
+        history.log_finding(NOW - 3600 * hours_ago, "events:unexpected", RED, "Выключался сам", "")
+    assert past_findings(history, NOW, []) == []
+
+
+def test_past_finding_started_before_the_week(history):
+    day = 86_400
+    history.log_finding(NOW - 9 * day, "ram", RED, "Не хватает памяти", "")
+    history.log_finding(NOW - 2 * day, "ram", "ok", "прошло", "")
+    history.log_finding(NOW - 1 * day, "cpu_temp_idle", "ok", "прошло", "")  # начала нет
+    (p,) = past_findings(history, NOW, [])
+    assert (p.title, p.worst, p.times) == ("Не хватает памяти", RED, 1)
+    assert p.last.timestamp() == NOW - 2 * day
 
 
 # ---------- команда, буфер обмена, ИИ ----------

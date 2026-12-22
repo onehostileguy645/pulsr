@@ -4,7 +4,7 @@
 
 **PC health in plain words.**
 
-[![Version](https://img.shields.io/badge/version-3.1.1-2ea44f)](https://pulsr-delta.vercel.app)
+[![Version](https://img.shields.io/badge/version-3.1.2-2ea44f)](https://pulsr-delta.vercel.app)
 [![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)](https://pulsr-delta.vercel.app)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB)](https://www.python.org)
 [![9 languages](https://img.shields.io/badge/languages-9-8A2BE2)](#what-it-does)
@@ -54,8 +54,9 @@ words. It is built for people who do not know computers.
   with friendly names (system parts of Windows are hidden), and a Task Manager button.
 - **Why the PC turned off by itself.** For every unexpected shutdown Pulsr reads the
   Windows record and says which it was: power was lost, it froze and was turned off with the
-  power button, a sleep or wake failure, a blue screen, or hardware errors. The advice matches
-  the cause.
+  power button, overheating, a sleep or wake failure, a blue screen, or hardware errors. The
+  advice matches the cause. A normal shutdown that Windows logged as a failure by mistake (for
+  example, the plug was pulled right after it) is not counted.
 - **Lives next to the clock.** The window's X button hides Pulsr to the notification area
   (like Telegram). The icon gets a yellow or red dot when something needs attention, and a
   notification pops up if a problem appears while the window is hidden.
@@ -212,7 +213,7 @@ hidden `--db` flag reads a separate history file and does not start background w
 | NVIDIA NVML (driver) | NVIDIA temperature, load and limits, only while the GPU is awake | no |
 | LibreHardwareMonitor web server on `127.0.0.1:8085` | Exact CPU/GPU temperatures, **only if you run it yourself** | LHM needs it |
 | PowerShell `Get-PhysicalDisk`, `Get-StorageReliabilityCounter` | Disk health; temperature, wear and errors | wear and errors need it |
-| PowerShell `Get-WinEvent` | System and Application logs: crashes, blue screens, shutdown causes (Kernel-Power 41), hardware and disk errors | no |
+| PowerShell `Get-WinEvent` | System and Application logs: crashes, blue screens, shutdown causes (Kernel-Power 41), hardware and disk errors; the times of normal shutdowns, starts and sleep (without names or record text) | no |
 | PowerShell `Get-CimInstance` | PC model, CPU, RAM, Windows version; serial numbers, MAC and IP **only to remove them from the report** | no |
 | Crash-dump folders | Number of dump files only, never their contents | no |
 | Registry (read) | CPU name, Windows light/dark theme | no |

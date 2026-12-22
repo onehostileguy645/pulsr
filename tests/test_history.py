@@ -64,6 +64,28 @@ def test_window_latest_and_prefix(tmp_path):
     assert h.metrics("disk.", NOW - 3600) == ["disk.C:.free_percent"]
 
 
+def test_minutes_below_counts_minutes_not_samples(tmp_path):
+    h = History(tmp_path / "h.db")
+    for second in range(50):  # 50 замеров за одну минуту
+        h.add(NOW - 600 + second, {"cpu.passive_limit": 50.0})
+    h.add(NOW - 300, {"cpu.passive_limit": 70.0})
+    h.add(NOW, {"cpu.passive_limit": 100.0})
+    assert h.minutes_below("cpu.passive_limit", NOW - 900, 100) == 2
+    assert h.minutes_below("cpu.passive_limit", NOW - 60, 100) == 0
+
+
+def test_findings_log_order_and_open_ones(tmp_path):
+    h = History(tmp_path / "h.db")
+    h.log_finding(NOW, "ram", "red", "Память", "")
+    h.log_finding(NOW, "ram", "ok", "прошло", "")  # та же секунда: порядок записи важен
+    h.log_finding(NOW - 60, "throttling", "yellow", "Жарко", "")
+    h.log_finding(NOW + 60, "throttling", "red", "Жарко", "")
+    assert [r[2] for r in h.findings_since(0) if r[1] == "ram"] == ["red", "ok"]
+    assert h.open_findings() == {"throttling": (NOW + 60, "red")}
+    assert h.finding_before("throttling", NOW) == (NOW - 60, "yellow", "Жарко")
+    assert h.finding_before("throttling", NOW - 60) is None
+
+
 def test_none_values_are_not_stored(tmp_path):
     h = History(tmp_path / "h.db")
     h.add(NOW, {"cpu.temp": None, "cpu.load": 5.0})

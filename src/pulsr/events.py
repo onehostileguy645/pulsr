@@ -9,7 +9,8 @@ from __future__ import annotations
 import logging
 import os
 import re
-from dataclasses import dataclass, field
+import struct
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -30,8 +31,8 @@ APP_CRASH = "app_crash"
 CATEGORIES: dict[str, tuple[str, str]] = {
     UNEXPECTED: (
         "Неожиданные выключения и перезагрузки",
-        "компьютер выключился или перезагрузился сам: пропало питание, он завис "
-        "или случился синий экран",
+        "компьютер выключился или перезагрузился сам: пропало питание, он завис, "
+        "перегрелся или случился синий экран",
     ),
     BSOD: (
         "Синие экраны",
@@ -65,6 +66,8 @@ MERGE_CATEGORIES = {UNEXPECTED, BSOD, GPU_TDR}
 MERGE_WINDOW = timedelta(minutes=5)
 
 KERNEL_POWER = "Microsoft-Windows-Kernel-Power"
+KERNEL_BOOT = "Microsoft-Windows-Kernel-Boot"
+USER32 = "User32"
 WER_SYSTEM = "Microsoft-Windows-WER-SystemErrorReporting"
 WHEA_LOGGER = "Microsoft-Windows-WHEA-Logger"
 WER_APP = "Windows Error Reporting"
@@ -92,7 +95,18 @@ SHUTDOWN_SUBJECTS = {
     "power_button": "завис, и его выключили кнопкой питания",
     "sleep": "сбой при переходе в сон или выходе из него",
     "power_loss": "питание пропало внезапно",
+    "overheat": "выключился из-за перегрева",
 }
+ORDERED = "ordered"  # не сбой: компьютер выключали по команде, а Windows записала это как сбой
+OVERHEAT_EVENTS = (86, 88)  # Kernel-Power: выключение и гибернация из-за критического нагрева
+
+# Служебные записи: сами по себе не проблема, но по ним видно, что было перед «сбоем».
+# Читаем их за больший срок: выключить компьютер могли задолго до следующего включения.
+HELPER_EXTRA_DAYS = 30
+POWER_DOWN = 6  # состояние питания «выключение» (4 — сон, 5 — гибернация)
+# 6008 знает, когда компьютер ещё работал. Если это заметно позже команды «выключить»,
+# выключение отменили. Запас — на установку обновлений при выключении.
+SHUTDOWN_TAKES = timedelta(minutes=30)
 TDR_SUBJECT = "видеокарта перестала отвечать, драйвер перезапущен"
 
 
@@ -100,8 +114,10 @@ TDR_SUBJECT = "видеокарта перестала отвечать, дра�
 
 
 def build_query(days: int) -> str:
-    ms = days * 86_400_000
-    time = f"TimeCreated[timediff(@SystemTime) &lt;= {ms}]"
+    def within(days: int) -> str:
+        return f"TimeCreated[timediff(@SystemTime) &lt;= {days * 86_400_000}]"
+
+    time = within(days)
 
     def ids(*numbers: int) -> str:
         return "(" + " or ".join(f"EventID={n}" for n in numbers) + ")"
@@ -111,7 +127,7 @@ def build_query(days: int) -> str:
 
     system = " or ".join(
         [
-            prov(KERNEL_POWER, "EventID=41"),
+            prov(KERNEL_POWER, ids(41, *OVERHEAT_EVENTS)),
             prov("EventLog", "EventID=6008"),
             prov(WER_SYSTEM, "EventID=1001"),
             prov(WHEA_LOGGER, ids(*WHEA_FATAL, *WHEA_CORRECTED)),
@@ -130,10 +146,19 @@ def build_query(days: int) -> str:
             prov(WER_APP, "EventID=1001"),
         ]
     )
+    helpers = " or ".join(
+        [
+            prov(USER32, "EventID=1074"),  # «Завершение работы» или «Перезагрузка»
+            prov(KERNEL_POWER, ids(42, 107, 109)),  # засыпает, проснулся, выключается
+            prov(KERNEL_BOOT, "EventID=27"),  # включился
+        ]
+    )
     not_live_kernel = "EventData[Data[@Name='EventName']!='LiveKernelEvent']"
     return (
         "<QueryList><Query Id='0'>"
         f"<Select Path='System'>*[System[{time} and ({system})]]</Select>"
+        f"<Select Path='System'>*[System[{within(days + HELPER_EXTRA_DAYS)} and ({helpers})]]"
+        "</Select>"
         f"<Select Path='Application'>*[System[{time} and ({app_sys})]]</Select>"
         # Из отчётов WER нужны только LiveKernelEvent (сбои видеокарты), остальное — шум.
         f"<Suppress Path='Application'>*[System[Provider[@Name='{WER_APP}']] "
@@ -151,16 +176,23 @@ catch {
   if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { $ev = @() } else { throw }
 }
 $out = foreach ($e in $ev) {
+  # У служебных записей важно только время. В 1074 к тому же имя человека и компьютера.
+  $helper = $e.ProviderName -eq 'User32' -or
+    ($e.Id -in 27, 42, 107, 109 -and $e.ProviderName -like 'Microsoft-Windows-Kernel-*')
   $data = [ordered]@{}; $i = 0
-  try {
-    foreach ($d in ([xml]$e.ToXml()).Event.EventData.Data) {
-      if ($d -is [string]) { $data["$i"] = $d }
-      elseif ($d.Name) { $data[$d.Name] = "$($d.'#text')" }
-      else { $data["$i"] = "$($d.'#text')" }
-      $i++
-    }
-  } catch {}
-  $msg = $null; try { $msg = $e.Message } catch {}
+  if (-not $helper -or $e.Id -eq 42) {
+    try {
+      $x = ([xml]$e.ToXml()).Event.EventData
+      foreach ($d in $x.Data) {
+        if ($d -is [string]) { $data["$i"] = $d }
+        elseif ($d.Name) { $data[$d.Name] = "$($d.'#text')" }
+        else { $data["$i"] = "$($d.'#text')" }
+        $i++
+      }
+      if ($e.Id -eq 6008) { $data['Binary'] = "$($x.Binary)" }
+    } catch {}
+  }
+  $msg = $null; if (-not $helper) { try { $msg = $e.Message } catch {} }
   [pscustomobject]@{
     Log = $e.LogName; Provider = $e.ProviderName; Id = $e.Id; Level = [int]$e.Level
     Time = $e.TimeCreated.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
@@ -180,6 +212,18 @@ class RawEvent:
     time: datetime
     message: str
     data: dict[str, str] = field(default_factory=dict)
+    died: datetime | None = None  # для выключений: когда компьютер ещё работал (из 6008)
+
+
+def _last_alive(data: dict[str, str]) -> datetime | None:
+    """Когда компьютер ещё работал — из двоичных данных 6008: там подряд местное время
+    и UTC (SYSTEMTIME). В тексте события время тоже есть, но записано на языке Windows."""
+    try:
+        raw = bytes.fromhex(data.get("Binary", ""))
+        year, month, _weekday, day, *clock, _ms = struct.unpack("<8H", raw[16:32])
+        return datetime(year, month, day, *clock, tzinfo=UTC)
+    except (ValueError, struct.error):
+        return None
 
 
 def parse_raw(items: object) -> list[RawEvent]:
@@ -187,19 +231,18 @@ def parse_raw(items: object) -> list[RawEvent]:
     for item in items if isinstance(items, list) else []:
         try:
             data = item.get("Data") or {}
-            events.append(
-                RawEvent(
-                    log=str(item.get("Log") or ""),
-                    provider=str(item.get("Provider") or ""),
-                    event_id=int(item["Id"]),
-                    level=int(item.get("Level") or 0),
-                    time=datetime.strptime(item["Time"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC),
-                    message=str(item.get("Message") or ""),
-                    data={str(k): str(v) for k, v in data.items()}
-                    if isinstance(data, dict)
-                    else {},
-                )
+            ev = RawEvent(
+                log=str(item.get("Log") or ""),
+                provider=str(item.get("Provider") or ""),
+                event_id=int(item["Id"]),
+                level=int(item.get("Level") or 0),
+                time=datetime.strptime(item["Time"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC),
+                message=str(item.get("Message") or ""),
+                data={str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {},
             )
+            if _is_6008(ev):
+                ev.died = _last_alive(ev.data)
+            events.append(ev)
         except (KeyError, TypeError, ValueError):
             log.warning("Пропущено событие в непонятном формате: %r", str(item)[:200])
     return events
@@ -253,24 +296,36 @@ def _flag(data: dict[str, str], key: str) -> bool:
     return (data.get(key) or "").strip().lower() in ("true", "1")
 
 
+def _proven_failure(data: dict[str, str]) -> str | None:
+    """Сбой, который Windows видела своими глазами: его не спутать с обычным выключением."""
+    # Порядок важен: поля не исключают друг друга. Ошибки железа при включении объясняют
+    # выключение лучше, чем нажатие кнопки, которой человек «лечил» зависание.
+    if _num(data, "BugcheckCode"):
+        return "bluescreen"
+    if _num(data, "WHEABootErrorCount"):
+        return "hardware"
+    if _flag(data, "LongPowerButtonPressDetected"):
+        return "power_button"
+    return None
+
+
 def shutdown_cause(data: dict[str, str]) -> str:
-    """Почему компьютер выключился сам: ключ из SHUTDOWN_SUBJECTS.
+    """Почему компьютер выключился сам: ключ из SHUTDOWN_SUBJECTS или ORDERED — не сам.
 
     data — поля события 41 (Kernel-Power), все значения строками, например
     {"BugcheckCode": "0", "SleepInProgress": "6", "PowerButtonTimestamp": "0",
      "LongPowerButtonPressDetected": "false", "WHEABootErrorCount": "0"}.
     Поля бывают пустыми (старые Windows пишут не все) — _num и _flag это учитывают.
     """
-    # Порядок важен: поля не исключают друг друга. Синий экран может случиться и во сне —
-    # тогда код ошибки полезнее, чем «был сон». Ошибки железа при включении объясняют
-    # выключение лучше, чем нажатие кнопки, которой человек «лечил» зависание.
-    if _num(data, "BugcheckCode"):
-        return "bluescreen"
-    if _num(data, "WHEABootErrorCount"):
-        return "hardware"
-    if _flag(data, "LongPowerButtonPressDetected") or _num(data, "PowerButtonTimestamp"):
+    if proven := _proven_failure(data):
+        return proven
+    # SleepInProgress — в какое состояние питания компьютер в этот момент переходил
+    state = _num(data, "SleepInProgress")
+    if state == POWER_DOWN:
+        return ORDERED  # выключался по команде; при «Быстром запуске» такое бывает и без сбоя
+    if _num(data, "PowerButtonTimestamp"):
         return "power_button"
-    if _num(data, "SleepInProgress") or _flag(data, "ConnectedStandbyInProgress"):
+    if state or _flag(data, "ConnectedStandbyInProgress"):
         return "sleep"
     return "power_loss"  # Windows не успела записать ничего — питание пропало мгновенно
 
@@ -279,12 +334,16 @@ def classify(ev: RawEvent) -> list[Finding]:
     p, i = ev.provider, ev.event_id
     if p == KERNEL_POWER and i == 41:
         cause = shutdown_cause(ev.data)
+        if cause == ORDERED:
+            return []
         found = [Finding(UNEXPECTED, SHUTDOWN_SUBJECTS.get(cause, UNEXPECTED_SUBJECT))]
         code = _num(ev.data, "BugcheckCode")  # в событии 41 код записан в десятичном виде
         if code:
             found.append(Finding(BSOD, bugcheck_subject(code)))
         return found
-    if p == "EventLog" and i == 6008:
+    if _is_overheat(ev):
+        return [Finding(UNEXPECTED, SHUTDOWN_SUBJECTS["overheat"])]
+    if _is_6008(ev):
         return [Finding(UNEXPECTED, UNEXPECTED_SUBJECT)]
     if p == WER_SYSTEM and i == 1001:
         code = _first_hex(ev)
@@ -337,37 +396,100 @@ def _is_41(ev: RawEvent) -> bool:
     return ev.provider == KERNEL_POWER and ev.event_id == 41
 
 
-def drop_duplicate_6008(events: list[RawEvent]) -> list[RawEvent]:
-    """Одно выключение оставляет 41 (с причиной) и 6008 (без неё). Если рядом есть 41,
-    6008 лишнее: иначе одно выключение посчиталось бы дважды под разными названиями."""
-    times41 = [ev.time for ev in events if _is_41(ev)]
-    return [
-        ev
-        for ev in events
-        if not (
-            ev.provider == "EventLog"
-            and ev.event_id == 6008
-            and any(abs(ev.time - t) <= MERGE_WINDOW for t in times41)
-        )  # fmt: skip
-    ]
+def _is_6008(ev: RawEvent) -> bool:
+    return ev.provider == "EventLog" and ev.event_id == 6008
+
+
+def _is_crash(ev: RawEvent) -> bool:
+    return _is_41(ev) or _is_6008(ev)
+
+
+def _is_overheat(ev: RawEvent) -> bool:
+    return ev.provider == KERNEL_POWER and ev.event_id in OVERHEAT_EVENTS
+
+
+def _is_command(ev: RawEvent) -> bool:
+    """Компьютеру велели выключиться или перезагрузиться (человек, обновление, программа)."""
+    if ev.provider == USER32:
+        return ev.event_id == 1074
+    if ev.provider != KERNEL_POWER:
+        return False
+    # При «Быстром запуске» выключение — это засыпание с целью «выключить».
+    going_down = ev.event_id == 42 and _num(ev.data, "TargetState") == POWER_DOWN
+    return going_down or ev.event_id == 109
+
+
+def merge_6008(events: list[RawEvent]) -> list[RawEvent]:
+    """Одно выключение оставляет 41 (с причиной) и 6008 (без причины, зато со временем, когда
+    компьютер ещё работал). Складываем их в одну запись: иначе одно выключение посчиталось бы
+    дважды под разными названиями."""
+    crashes = [ev for ev in events if _is_41(ev)]
+    died: dict[int, datetime | None] = {}  # id записи 41 -> время из её 6008
+    kept = []
+    for ev in events:
+        if _is_6008(ev):
+            near = [c for c in crashes if abs(ev.time - c.time) <= MERGE_WINDOW]
+            if near:
+                died[id(min(near, key=lambda c: abs(ev.time - c.time)))] = ev.died
+                continue
+        kept.append(ev)
+    return [replace(ev, died=died[id(ev)]) if id(ev) in died else ev for ev in kept]
+
+
+def was_explained(crash: RawEvent, events: list[RawEvent]) -> bool:
+    """Перед записью о «сбое» (41 или 6008) компьютер выключили по команде — или он выключился
+    от перегрева, о чём есть своя запись. Тогда это не новое происшествие.
+
+    Windows пишет о «сбое» при следующем включении. Значит, между выключением и записью должно
+    быть ровно одно включение. Больше — компьютер успел поработать, и сбой настоящий."""
+    if _is_41(crash) and _proven_failure(crash.data):
+        return False
+    downs = [e.time for e in events if e.time < crash.time and (_is_command(e) or _is_overheat(e))]
+    if not downs:
+        return False
+    down = max(downs)
+    if crash.died and crash.died > down + SHUTDOWN_TAKES:
+        return False  # выключение отменили: компьютер ещё долго работал
+    after = [e for e in events if down < e.time <= crash.time]
+    starts = sum(e.provider == KERNEL_BOOT and e.event_id == 27 for e in after)
+    power = [e for e in after if e.provider == KERNEL_POWER]
+    woke = any(e.event_id == 107 for e in power)
+    # 42 сразу после команды — это само выключение, а позже — человек отправил спать
+    slept = any(e.event_id == 42 and e.time > down + MERGE_WINDOW for e in power)
+    return starts == 1 and not woke and not slept
+
+
+def _when(ev: RawEvent, category: str) -> datetime:
+    """Когда это случилось. О выключении Windows пишет при следующем включении — иногда через
+    сутки, а человеку важно, когда компьютер погас. Неправдоподобному времени (сбились часы
+    компьютера) не верим."""
+    if category == UNEXPECTED and ev.died:
+        if timedelta(0) <= ev.time - ev.died <= timedelta(days=HELPER_EXTRA_DAYS):
+            return ev.died
+    return ev.time
 
 
 def group_events(events: list[RawEvent]) -> list[EventGroup]:
+    events = merge_6008(events)
+    kept = [ev for ev in events if not (_is_crash(ev) and was_explained(ev, events))]
     groups: dict[Finding, EventGroup] = {}
-    for ev in sorted(drop_duplicate_6008(events), key=lambda e: e.time):
+    recorded: dict[Finding, datetime] = {}  # когда сделана последняя запись группы
+    for ev in sorted(kept, key=lambda e: e.time):
         for f in classify(ev):
+            when = _when(ev, f.category)
             g = groups.get(f)
             source = f"{ev.provider} {ev.event_id}"
             if g is None:
-                groups[f] = EventGroup(f.category, f.subject, 1, ev.time, ev.time, [source], "")
+                groups[f] = EventGroup(f.category, f.subject, 1, when, when, [source], "")
                 g = groups[f]
             else:
-                same_case = f.category in MERGE_CATEGORIES and ev.time - g.last <= MERGE_WINDOW
-                if not same_case:
+                pause = ev.time - recorded[f]
+                if not (f.category in MERGE_CATEGORIES and pause <= MERGE_WINDOW):
                     g.count += 1
-                g.last = ev.time
+                g.last = max(g.last, when)
                 if source not in g.sources:
                     g.sources.append(source)
+            recorded[f] = ev.time
             if ev.message:
                 g.example = clean(ev.message)
     order = list(CATEGORIES)

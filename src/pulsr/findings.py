@@ -60,6 +60,7 @@ class Context:
 
 class HistoryView(Protocol):
     def window(self, metric: str, since_ts: float) -> list[float]: ...
+    def minutes_below(self, metric: str, since_ts: float, threshold: float) -> int: ...
     def latest(self, metric: str) -> float | None: ...
     def metrics(self, prefix: str, since_ts: float) -> list[str]: ...
 
@@ -250,10 +251,12 @@ def _throttling(h, ctx: Context, cfg: RulesConfig, now: float) -> list[Finding]:
     window = cfg.get("throttling", "window_minutes")
     values = h.window(m.PASSIVE_LIMIT, now - window * 60)
     limited = [v for v in values if v < 100]
+    # Минуты, а не замеры: после перезапуска или пробуждения замеры могут идти чаще.
+    minutes = h.minutes_below(m.PASSIVE_LIMIT, now - window * 60, 100)
     if not limited:
         return []
-    severity = RED if len(limited) >= cfg.get("throttling", "red_minutes") else None
-    if severity is None and len(limited) >= cfg.get("throttling", "yellow_minutes"):
+    severity = RED if minutes >= cfg.get("throttling", "red_minutes") else None
+    if severity is None and minutes >= cfg.get("throttling", "yellow_minutes"):
         severity = YELLOW
     if severity is None:
         return []
@@ -264,7 +267,7 @@ def _throttling(h, ctx: Context, cfg: RulesConfig, now: float) -> list[Finding]:
             "throttling",
             severity,
             tx("throttling", "title"),
-            tx("throttling", "text", win=_n(window), times=tx.times(len(limited)), low=low),
+            tx("throttling", "text", win=_n(window), times=tx.times(minutes), low=low),
             cooling_checks(ctx),
             tx("throttling", "evidence", low=low, n=len(limited), total=len(values)),
         )
@@ -503,8 +506,8 @@ def _shutdown_details(groups: list, ctx: Context, tx: _T) -> tuple[str, list[str
         if ctx.form != "laptop":
             steps.append(u["cause_steps"]["power_loss_desktop"])
         steps += cooling_checks(ctx)[:1]
-    elif main == "bluescreen":
-        steps = tx.steps("bsod")
+    elif main == "overheat":
+        steps = cooling_checks(ctx)
     elif isinstance(u["cause_steps"].get(main), list):
         steps = list(u["cause_steps"][main])
     else:
@@ -538,8 +541,11 @@ def _events(h, ctx: Context, cfg: RulesConfig, now: float) -> list[Finding]:
                 codes,
             )
         )
-    if n := total(UNEXPECTED):
-        text, steps = _shutdown_details(by_cat.get(UNEXPECTED, []), ctx, tx)
+    # Выключения из-за синего экрана не считаем второй раз: о них уже сказала находка выше.
+    blue = SHUTDOWN_SUBJECTS["bluescreen"]
+    shutdowns = [g for g in by_cat.get(UNEXPECTED, []) if g.subject != blue]
+    if n := sum(g.count for g in shutdowns):
+        text, steps = _shutdown_details(shutdowns, ctx, tx)
         found.append(
             Finding(
                 "events:unexpected",
